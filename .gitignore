@@ -1,0 +1,10 @@
+.venv/
+target/
+logs/
+dbt_packages/
+.env
+.DS_Store
+*.duckdb
+*.duckdb.wal
+__pycache__/
+duckdb/data/*.csv

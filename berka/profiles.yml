@@ -1,0 +1,12 @@
+berka:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../duckdb/analysis.duckdb
+      schema: analytics
+      threads: 4
+      attach:
+        - path: ../duckdb/berka_raw.duckdb
+          alias: raw_db
+          read_only: true
