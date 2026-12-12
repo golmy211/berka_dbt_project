@@ -1,0 +1,182 @@
+version: 2
+models:
+  - name: stg_berka__account
+    description: >
+        One row per bank account, sourced from raw.account. 
+        Renames columns, decodes Czech statement_frequency codes to English. 
+        Parse the integer YYMMDD creation date into a date.
+    columns:
+      - name: account_id
+        data_type: bigint
+        description: The primary key for account data. 
+        data_tests:
+            - unique
+            - not_null
+
+      - name: district_id
+        data_type: bigint
+        description: Foreign key to stg_berka__district.district_id.
+        data_tests:
+            - not_null
+        
+      - name: statement_frequency
+        data_type: varchar
+        description: Decoded frequency of account statement issuance(weekly,monthly,after_transaction). 
+
+
+      - name: account_created_date
+        data_type: date
+        description: Date when the bank account was opened (YYYY-MM-DD). 
+
+  - name: stg_berka__district
+    description: >
+            One row per administrative district, sourced from raw.district.
+            Renames all columns and casts into approriate data_type.
+    columns:
+      - name: district_id
+        data_type: bigint
+        description: The primary key for district data. 
+        data_tests:
+            - unique
+            - not_null
+
+      - name: district_name
+        data_type: varchar
+        description: Official name of the Czech district (A2).
+
+      - name: region
+        data_type: varchar
+        description: Geographic region to which the districts belongs (A3)
+
+      - name: inhabitants
+        data_type: bigint
+        description: Total number of residents per district (A4).
+
+      - name: municipalities_0_499
+        data_type: bigint
+        description: Total number of municipalities with inhabitants less than 500 (A5).
+
+      - name: municipalities_500_1999
+        data_type: bigint
+        description: Total number of municipalities with inhabitants between 500 and 1999 (A6).
+
+      - name: municipalities_2000_9999
+        data_type: bigint
+        description: Total number of municipalities with inhabitants between 2000 and 9999 (A7). 
+
+      - name: municipalities_10000_plus
+        data_type: bigint
+        description: Total number of municipalities with inhabitants higher than 10000 (A8).
+
+      - name: cities
+        data_type: bigint
+        description: Total number of cities per district (A9).
+
+      - name: urban_inhabitants_ratio
+        data_type: double
+        description: The ratio of urban inhabitants (A10).
+
+      - name: avg_salary
+        data_type: bigint
+        description: The average salary per district (A11).
+
+      - name: unemployment_rate_1995
+        data_type: double
+        description: The percentage of unemployment per district in 1995 (A12).
+
+      - name: unemployment_rate_1996
+        data_type: double
+        description: The percentage of unemployment per district in 1996 (A13).
+
+      - name: entrepreneurs_per_1000
+        data_type: bigint
+        description: The total number of entrepreneurs per 1000 inhabitants per district (A14)
+
+      - name: crimes_committed_1995
+        data_type: bigint
+        description: The number of crimes committed in 1995 (A15).
+
+      - name: crimes_committed_1996
+        data_type: bigint
+        description: The number of crimes committed in 1996 (A16).
+
+  - name: stg_berka__loan
+    description: >
+            One row per loan, sourced from raw.loan.
+            Rename columns and parse the integer YYMMDD granted loan date into a date.
+    columns:
+      - name: loan_id
+        data_type: bigint
+        description: The primary key for loan data. 
+        data_tests:
+            - unique
+            - not_null
+
+      - name: account_id
+        data_type: bigint
+        description: Foreign key to stg_berka__account.account_id. 
+        data_tests:
+            - not_null
+
+      - name: granted_loan_date
+        data_type: date
+
+      - name: loan_amount
+        data_type: bigint
+    
+      - name: loan_duration_months
+        data_type: integer
+    
+      - name: monthly_payments
+        data_type: double
+
+      - name: loan_status
+        data_type: varchar
+        description: "{{ doc('loan_status') }}"
+
+  - name: stg_berka__trans
+    description: >
+            One row per transactions, sourced from raw.trans. 
+            Renames columns and parses the integer YYMMDD transaction date into a date.
+            Decodes types - operation and characterization of each transaction. 
+
+    columns:
+      - name: trans_id
+        data_type: bigint
+        description: The primary key of transactions data.
+        data_tests:
+            - unique
+            - not_null 
+
+      - name: account_id
+        data_type: bigint
+        description: Foreign key to stg_berka__account.account_id. 
+        data_tests:
+            - not_null
+
+      - name: transaction_date
+        data_type: date
+
+      - name: transaction_type
+        data_type: varchar
+        description: "{{ doc('transaction_type') }}"
+
+      - name: transaction_mode
+        data_type: varchar
+        description: "{{ doc('transaction_mode') }}"
+
+      - name: transaction_amount
+        data_type: double
+
+      - name: balance_after_transaction
+        data_type: double
+
+      - name: transaction_characterization
+        data_type: varchar
+        description: "{{ doc('transaction_characterization') }}"
+
+      - name: partner_bank
+        data_type: varchar
+
+      - name: partner_account
+        data_type: bigint

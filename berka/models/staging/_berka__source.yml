@@ -1,0 +1,40 @@
+version: 2 
+sources: 
+    - name: berka
+      database: raw_db
+      schema: raw 
+      tables:
+        - name: account
+          description: Raw account data. 
+          columns:
+            - name: account_id 
+              description: Primary key for account.
+              data_tests:
+                - unique
+                - not_null
+
+        - name: district
+          description: Raw district data. 
+          columns:
+            - name: a1
+              description: district_id that is the primary key for district.
+              data_tests:
+                - unique
+                - not_null 
+        - name: loan
+          description: Raw loan data. 
+          columns:
+            - name: loan_id
+              description: the primary key for loan data. 
+              data_tests:
+                - unique
+                - not_null
+
+        - name: trans
+          description: Raw transactions data. 
+          columns:
+            - name: trans_id
+              description: Primary key for transaction data. 
+              data_tests:
+                - unique
+                - not_null 
