@@ -12,7 +12,7 @@ with source as (
             when operation = 'VKLAD' then 'cash_deposit'
             when operation = 'VYBER' then 'cash_withdrawal'
             when operation = 'PREVOD NA UCET' then 'outgoing_bank_transfer'
-            when operation = 'REVOD Z UCTU' then 'incoming_bank_transfer'
+            when operation = 'PREVOD Z UCTU' then 'incoming_bank_transfer'
             when operation = 'VYBER KARTOU' then 'card_withdrawal'
             else 'not_applicable'
             end as transaction_mode,
