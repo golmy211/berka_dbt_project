@@ -1,0 +1,205 @@
+models:
+  - name: fct_loans
+    description: >
+      Loan-level fact table containing one row per granted loan,
+      enriched with account behavioral metrics calculated strictly prior to 'granted_loan_date'
+
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_berka__loan')
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: >
+              (is_defaulted = true and defaulted_loan_amount = loan_amount)
+              OR (is_defaulted = false and defaulted_loan_amount =0)
+    columns:
+      - name: loan_id
+        data_type: bigint
+        description: The primary key of fact model. 
+        data_tests:
+            - unique
+            - not_null
+
+      - name: account_id
+        data_type: bigint
+        description: Foreign key to dim_accounts.account_id. 
+        data_tests: 
+            - not_null
+            - relationships:
+                arguments:
+                    to: ref('dim_accounts')
+                    field: account_id
+
+      - name: district_id
+        data_type: bigint
+        description: Foreign key to dim_districts.district_id.
+        data_tests:
+            - not_null
+            - relationships:
+                arguments:
+                    to: ref('dim_districts')
+                    field: district_id
+
+      - name: granted_loan_date
+        data_type: date
+        description: Foreign key to dim_date.date_day 
+        data_tests:
+            - not_null
+            - relationships:
+                arguments:
+                  to: ref('dim_date')
+                  field: date_day
+  
+      - name: loan_duration_months
+        data_type: integer
+        description: Contracted loan repayment term in months.
+        data_tests:
+            - not_null
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 12
+                  max_value: 60
+
+      - name: is_defaulted
+        data_type: boolean
+        description: >
+            Flag indicating whether the loan ended in default or uncovered debt. 
+            (True for defaulted debt, false otherwise).
+        data_tests:
+            - not_null
+            - accepted_values:
+                arguments:
+                  values: [true, false]
+
+
+      - name: loan_status
+        data_type: varchar
+        description: "{{ doc('loan_status') }}"
+        data_tests:
+            - accepted_values:
+                arguments:
+                  values: ['A' , 'B', 'C', 'D']
+
+      - name: monthly_payments
+        data_type: double
+
+      - name: loan_amount
+        data_type: bigint
+
+      - name: defaulted_loan_amount
+        data_type: bigint
+        description: The loan amount of defaulted debt 
+        data_tests:
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 0 
+
+      - name: loan_size_tier
+        data_type: varchar
+        description: >
+          The loan size category based on the amount of the loan,
+          Small (< 60000 CZK), Medium (60000 to < 200000), Large (>= 200000)
+        data_tests:
+            - accepted_values:
+                arguments:
+                  values: ['Small', 'Medium', 'Large']
+
+      - name: account_tenure_days
+        data_type: bigint
+        description: >
+          Number of days from account_created_date to granted_loan_date
+        data_tests: 
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 0
+            - not_null 
+
+      - name: trans_count_all
+        data_type: bigint
+        description: The total number of transactions from account_created_date up to granted(loan_date.)
+        data_tests:
+            - not_null 
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 0 
+
+      - name: trans_count_6m
+        data_type: bigint
+        description: The total number of transactions in the 6 months before granted_loan_date. 
+        data_tests:
+            - not_null
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 0
+
+      - name: total_credit_6m
+        data_type: double
+        description: Total credit transaction amount (CZK) in the 6 months prior to granted_loan_date.
+        data_tests:
+            - not_null
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 0
+
+      - name: total_debit_6m
+        data_type: double
+        description: Total debit transaction amount (CZK) in the 6 months prior to granted_loan_date. 
+        data_tests:
+            - not_null
+            - dbt_utils.accepted_range:
+                arguments:
+                  min_value: 0
+
+      - name: net_cashflow_6m
+        data_type: double
+        description: Total_credit_6m minus total_debit_6m. Negative means more money went out than came in.
+        data_tests:
+            - not_null
+
+      - name: cash_withdrawal_6m
+        data_type: doule
+        description: Total debit amount made via cash withdrawal in the 6 months before the loan.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+      - name: avg_balance_6m
+        data_type: double
+        description: Average balance after transaction in the 6 months before the loan.
+        data_tests:
+          - not_null
+
+      - name: min_balance_6m
+        data_type: double
+        description: Lowest balance after transaction in the 6 months before the loan.
+        data_tests: 
+          - not_null
+
+      - name: negative_balance_trans_count
+        data_type: bigint
+        description: Number of transactions that left a negative balance, across the full history before the loan.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0 
+
+      - name: cash_withdrawal_6m_rate
+        data_type: double
+        description: >
+          Share of 6-month debit outflow made via cash withdrawal
+          (cash_withdrawal_6m / total_debit_6m). NULL when total_debit_6m is 0 or NULL.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1 
+
+      - name: balance_before_loan
+        data_type: double
+        description: most recent account balance immediately before granted_loan_date.
+        data_tests: 
+          - not_null

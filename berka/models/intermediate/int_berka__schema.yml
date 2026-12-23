@@ -1,0 +1,221 @@
+version: 2
+
+models:
+  - name: int_berka__loan
+    description: >
+      One row per loan, enriched with account and district keys.
+      Grain: loan_id.
+    columns:
+      - name: loan_id
+        data_type: bigint
+        description: Primary key of the loan.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: account_id
+        data_type: bigint
+        description: Foreign key to stg_berka__account.account_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_berka__account')
+                field: account_id
+
+      - name: district_id
+        data_type: bigint
+        description: Foreign key to stg_berka__district.district_id.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_berka__district')
+                field: district_id
+
+      - name: statement_frequency
+        data_type: varchar
+        description: How often account statements are issued (e.g. monthly, weekly).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['weekly', 'monthly', 'after_transaction']
+
+      - name: account_created_date
+        data_type: date
+
+      - name: granted_loan_date
+        data_type: date
+        
+      - name: loan_amount
+        data_type: bigint
+
+      - name: loan_duration_months
+        data_type: integer
+        description: Loan duration in months.
+
+      - name: monthly_payments
+        data_type: double
+        description: Scheduled monthly repayment amount.
+
+      - name: loan_status
+        data_type: varchar
+        description: Repayment status of the loan as provided by the source system.
+
+      - name: is_defaulted
+        data_type: boolean
+        description: True if the loan is in default.
+
+      - name: defaulted_amount
+        data_type: bigint
+        description: Amount of the loan that is in default.
+
+      - name: loan_size_tier
+        data_type: varchar
+        description: >
+            Three types of loan size: Small (< 200000), Medium (>= 200000 and < 600000), Large (>= 600000).
+
+
+  - name: int_account_behavior_pre_loan
+    description: >
+      Account behavior features computed from transactions made strictly before
+      the loan grant date. Grain: one row per loan (loan_id).
+      The 6-month window is (granted_loan_date - 6 months, granted_loan_date),
+      exclusive of both boundaries.
+    config:
+        contract:
+            enforced: true
+        materialized: table 
+    columns:
+      - name: loan_id
+        data_type: bigint
+        description: Primary key. References int_berka__loan.loan_id.
+        constraints:
+            - type: primary_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_berka__loan')
+                field: loan_id
+
+      - name: trans_count_all
+        data_type: bigint
+        description: Number of transactions made before the loan grant date (full history).
+
+      - name: trans_count_6m
+        data_type: bigint
+        description: Number of transactions in the 6 months before the loan grant date.
+
+      - name: total_credit_6m
+        data_type: double
+        description: Total incoming money (credit transactions) in the 6 months before the loan.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0 
+
+      - name: total_debit_6m
+        data_type: double
+        description: Total outgoing money (debit transactions) in the 6 months before the loan.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0 
+
+      - name: net_cashflow_6m
+        data_type: double
+        description: Total_credit_6m minus total_debit_6m. Negative means more money went out than came in.
+
+      - name: cash_withdrawal_6m
+        data_type: double
+        description: Total debit amount made via cash withdrawal in the 6 months before the loan.
+
+      - name: avg_balance_6m
+        data_type: double
+        description: Average balance after transaction in the 6 months before the loan.
+
+      - name: min_balance_6m
+        data_type: double
+        description: Lowest balance after transaction in the 6 months before the loan.
+
+      - name: negative_balance_trans_count
+        data_type: bigint
+        description: Number of transactions that left a negative balance, across the full history before the loan.
+
+      - name: cash_withdrawal_6m_rate
+        data_type: double
+        description: >
+          Share of 6-month debit outflow made via cash withdrawal
+          (cash_withdrawal_6m / total_debit_6m). NULL when total_debit_6m is 0 or NULL.
+
+      - name: balance_before_loan
+        data_type: double
+        description: >
+          Balance after the last transaction before the loan grant date
+          (ties broken by trans_id). NULL if the account has no prior transactions.
+      
+      - name: account_tenure_days
+        data_type: bigint
+        description:  Number of days between the account creation date and the loan grant date.
+
+unit_tests:
+  - name: test_int_behavior_join_logic
+    description: "Loans without a matching account are dropped; loans without transactions are kept with NULL/0 metrics."
+    model: int_account_behavior_pre_loan
+    given:
+      - input: ref('stg_berka__loan')
+        rows:
+          - {loan_id: 1, account_id: 1, granted_loan_date: '1993-07-01'}
+          - {loan_id: 2, account_id: 2, granted_loan_date: '1993-07-02'}
+          - {loan_id: 3, account_id: 99, granted_loan_date: '1993-07-03'}
+      - input: ref('stg_berka__account')
+        rows:
+          - {account_id: 1}
+          - {account_id: 2}
+      - input: ref('stg_berka__trans')
+        rows:
+          - {trans_id: 1, account_id: 1, transaction_date: '1993-06-01', transaction_type: 'credit', transaction_amount: 100, balance_after_transaction: 100}
+    expect:
+      rows:
+        - {loan_id: 1, trans_count_all: 1, balance_before_loan: 100}
+        - {loan_id: 2, trans_count_all: 0, balance_before_loan: null}
+
+  - name: test_int_behavior_calculations
+    description: "Checks 6m window, date boundaries, credit/debit/cash filters, balances and rate."
+    model: int_account_behavior_pre_loan
+    given:
+      - input: ref('stg_berka__loan')
+        rows:
+          - {loan_id: 1, account_id: 1, granted_loan_date: '1993-07-01'}
+      - input: ref('stg_berka__account')
+        rows:
+          - {account_id: 1}
+      - input: ref('stg_berka__trans')
+        rows:
+          # before the 6m window: counted in *_all only
+          - {trans_id: 1, account_id: 1, transaction_date: '1992-12-31', transaction_type: 'debit',  transaction_amount: 1000, balance_after_transaction: -1000, transaction_mode: 'cash_withdrawal'}
+          # exactly 6 months before loan: included from 6m (strict >)
+          - {trans_id: 2, account_id: 1, transaction_date: '1993-01-01', transaction_type: 'credit', transaction_amount: 500,  balance_after_transaction: 1500,  transaction_mode: 'cash_deposit'}
+          # inside the 6m window
+          - {trans_id: 3, account_id: 1, transaction_date: '1993-03-15', transaction_type: 'credit', transaction_amount: 2000, balance_after_transaction: 3500,  transaction_mode: 'cash_deposit'}
+          - {trans_id: 4, account_id: 1, transaction_date: '1993-05-10', transaction_type: 'debit',  transaction_amount: 1000, balance_after_transaction: 2500,  transaction_mode: 'cash_withdrawal'}
+          - {trans_id: 5, account_id: 1, transaction_date: '1993-06-20', transaction_type: 'debit',  transaction_amount: 3000, balance_after_transaction: -500,  transaction_mode: 'outgoing_bank_transfer'}
+          # on and after the loan date: must be excluded entirely
+          - {trans_id: 6, account_id: 1, transaction_date: '1993-07-01', transaction_type: 'credit', transaction_amount: 9999, balance_after_transaction: 9999,  transaction_mode: 'cash_deposit'}
+          - {trans_id: 7, account_id: 1, transaction_date: '1993-07-02', transaction_type: 'credit', transaction_amount: 9999, balance_after_transaction: 9999,  transaction_mode: 'cash_deposit'}
+    expect:
+      rows:
+        - loan_id: 1
+          trans_count_all: 5
+          trans_count_6m: 4
+          total_credit_6m: 2500
+          total_debit_6m: 4000
+          net_cashflow_6m: -1500
+          cash_withdrawal_6m: 1000
+          avg_balance_6m: 1750
+          min_balance_6m: -500
+          negative_balance_trans_count: 2
+          cash_withdrawal_6m_rate: 0.25
+          balance_before_loan: -500

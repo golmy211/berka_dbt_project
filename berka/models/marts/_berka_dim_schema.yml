@@ -21,14 +21,25 @@ models:
             - relationships:
                 arguments:
                     to: ref("dim_districts")
+                    field: district_id
 
       - name: statement_frequency
         data_type: varchar
-        description: ""
+        description: Decoded frequency of account statement issuance(weekly,monthly,after_transaction). 
         data_tests:
             - accepted_values:
                 arguments:
                     values: ['weekly','monthly','after_transaction']
+
+      - name: account_created_date
+        data_type: date
+        data_tests: 
+            - not_null
+      
+      - name: account_created_year
+        data_type: bigint
+        data_tests: 
+            - not_null
 
   - name: dim_date
     description: One row per day. 
@@ -44,8 +55,6 @@ models:
         data_tests:
             - unique
             - not_null
-
-    
 
   - name: dim_districts
     description: One row per district.
@@ -67,18 +76,29 @@ models:
         data_type: varchar
         description: >
                   District size band based on the total inhabitants:
-                  small (< 100000), medium (100000 - 140000), large (>= 140000)
+                  small (< 100000), medium (100000 to < 140000), large (>= 140000)
         data_tests:
-            - dbt_utils.accepted_range:
+            - accepted_values:
                 arguments:
-                  min_value: 0 
+                  values: ['small', 'medium', 'large']
+            
 
       - name: urbanization_band
         data_type: varchar
         description: >
-                  Urbanization rate according urban inhabitants ratio:
-                  rural (< 50%), mixed (50-70%), urban (>= 70%)
+                  Urbanization category according urban inhabitants ratio:
+                  rural (< 50%), mixed (50 to < 70%), urban (>= 70%)
+        data_tests:
+            - accepted_values:
+                arguments:
+                  values: ['rural', 'mixed', 'urban']
 
       - name: salary_band
         data_type: varchar
-        description: ""
+        description: > 
+                    District salary band based on average salary of the district: 
+                    low (< 8500) , mid (8500 to < 9300) and high (>= 9300)
+        data_tests:
+            - accepted_values:
+                arguments:
+                  values: ['low', 'mid', 'high']
